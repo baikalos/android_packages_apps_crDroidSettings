@@ -8,6 +8,7 @@ package com.crdroid.settings.fragments.misc
 import android.os.Build
 import android.util.Log
 import org.json.JSONObject
+import org.json.JSONArray
 import java.net.URL
 import java.nio.charset.StandardCharsets
 import kotlin.math.abs
@@ -34,10 +35,10 @@ internal object PifFetcher {
     private val VERSIONS_REGEX =
         Regex("""(?:https://developer\.android\.com)?/about/versions/(\d+)""")
 
-    enum class PifChannel { LATEST_RELEASE, CANARY, QPR }
+    enum class PifChannel { LATEST_RELEASE, QPR, CANARY, GITHUB }
 
     /** Channel dialog order. */
-    val CHANNELS = listOf(PifChannel.LATEST_RELEASE, PifChannel.QPR, PifChannel.CANARY)
+    val CHANNELS = listOf(PifChannel.LATEST_RELEASE, PifChannel.QPR, PifChannel.CANARY, PifChannel.GITHUB)
 
     private const val MAX_QPR = 4
 
@@ -132,12 +133,14 @@ internal object PifFetcher {
         PifChannel.LATEST_RELEASE -> fetchAvailableDevices()
         PifChannel.QPR -> fetchAvailableQprDevices()
         PifChannel.CANARY -> fetchAvailableCanaryDevices().let { DeviceList(it.first, it.second) }
+        PifChannel.GITHUB -> fetchAvailableGithubDevices().let { DeviceList(it.first, it.second) }
     }
 
     fun buildConfig(device: PifDevice, channel: PifChannel, apiKey: String?): PifFetchResult =
         when (channel) {
             PifChannel.LATEST_RELEASE, PifChannel.QPR -> buildPifFromDevice(device)
             PifChannel.CANARY -> buildCanaryPifFromDevice(device, apiKey ?: "")
+            PifChannel.GITHUB -> buildGithubPifFromDevice(device)
         }
 
     // ---- Latest release (beta OTA) ---------------------------------------------------------
@@ -297,7 +300,78 @@ internal object PifFetcher {
         }
     }
 
-    private val DEVICE_ROW_REGEX = Regex(
+    private fun fetchAvailableGithubDevices(): Pair<List<PifDevice>, String?> {
+    try {
+        val url = URL("https://api.github.com/repos/Vagelis1608/get_the_canary_miner/contents/devices")
+        val jsonStr = url.readText(StandardCharsets.UTF_8)
+        val jsonArray = JSONArray(jsonStr)
+        val devices = mutableListOf<PifDevice>()
+        for (i in 0 until jsonArray.length()) {
+            val item = jsonArray.getJSONObject(i)
+            val name = item.getString("name")
+            if (!name.endsWith(".pif.prop")) continue
+            val codename = name.removeSuffix(".pif.prop")
+            val product = codename
+            val model = DEVICE_MODEL_MAP[codename] ?: codename
+            val downloadUrl = item.getString("download_url")
+            devices.add(PifDevice(product, codename, model, downloadUrl))
+        }
+        return Pair(devices.sortedBy { it.model }, null)
+    } catch (e: Exception) {
+        Log.e(TAG, "GitHub device fetch failed", e)
+        return Pair(emptyList(), null)
+    }
+}
+private fun buildGithubPifFromDevice(pifDevice: PifDevice): PifFetchResult {
+    try {
+        val content = URL(pifDevice.otaUrl).readText(StandardCharsets.UTF_8)
+        val props = mutableMapOf<String, String>()
+        val lines = content.lines()
+        val allowedSections = setOf("Build Fields", "Advanced Settings")
+        var currentSection: String? = null
+        for (line in lines) {
+            val trimmed = line.trim()
+            if (trimmed.isEmpty()) continue
+            if (trimmed.startsWith("#")) {
+                // Section header lines start with # and contain the section name
+                val header = trimmed.removePrefix("#").trim()
+                currentSection = if (allowedSections.contains(header)) header else null
+                continue
+            }
+            if (currentSection == null) continue
+            val idx = trimmed.indexOf('=')
+            if (idx <= 0) continue
+            val key = trimmed.substring(0, idx).trim()
+            val value = trimmed.substring(idx + 1).trim()
+            props[key] = value
+        }
+        val buildId = props["buildId"] ?: props["build_id"] ?: props["ID"] ?: ""
+        val fingerprint = props["fingerprint"] ?: ""
+        val securityPatch = props["securityPatch"] ?: ""
+        // No mandatory field validation for GitHub channel
+        val pifJson = JSONObject().apply {
+            put("TYPE", "user")
+            put("TAGS", "release-keys")
+            put("ID", buildId)
+            put("BRAND", "google")
+            put("DEVICE", pifDevice.device)
+            put("FINGERPRINT", fingerprint)
+            put("MANUFACTURER", "Google")
+            put("MODEL", pifDevice.model)
+            put("PRODUCT", pifDevice.product)
+            put("RELEASE", "GITHUB")
+            put("SECURITY_PATCH", securityPatch)
+            put("DEVICE_INITIAL_SDK_INT", initialSdkIntFor(pifDevice.device))
+            // Include all parsed fields
+            props.forEach { (k, v) -> put(k, v) }
+        }
+        return PifFetchResult.Success(pifDevice.model, pifJson)
+    } catch (e: Exception) {
+        return PifFetchResult.Error("Failed: ${e.message}")
+    }
+}
+
+private val DEVICE_ROW_REGEX = Regex(
         """<tr id="([^"]+)">\s*<td[^>]*>([^<]+)</td>""",
         RegexOption.DOT_MATCHES_ALL
     )

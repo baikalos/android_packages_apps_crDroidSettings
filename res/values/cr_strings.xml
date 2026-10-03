@@ -1699,6 +1699,8 @@ A small donation helps keep this project alive and improving. You can dismiss th
     <string name="pif_channel_canary_release">Canary release</string>
     <string name="pif_channel_canary_release_summary">Newest Canary build from the Android Flash Tool</string>
 
+    <string name="pif_channel_github">GitHub release</string>
+    <string name="pif_channel_github_summary">Fingerprint from GitHub release channel</string>
     <!-- Play Integrity Fix: periodic auto-refresh of a fetched fingerprint -->
     <string name="pif_auto_refresh_title">Auto-refresh fingerprint</string>
     <string name="pif_auto_refresh_summary_on">Checks every %3$s for a newer %1$s fingerprint on the %2$s channel. When one is found, it is applied and Play Store data is cleared</string>

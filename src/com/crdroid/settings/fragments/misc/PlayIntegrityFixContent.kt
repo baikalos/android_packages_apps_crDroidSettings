@@ -384,12 +384,14 @@ internal fun channelLabel(channel: PifFetcher.PifChannel) = when (channel) {
     PifFetcher.PifChannel.LATEST_RELEASE -> R.string.pif_channel_latest_release
     PifFetcher.PifChannel.QPR -> R.string.pif_channel_qpr_release
     PifFetcher.PifChannel.CANARY -> R.string.pif_channel_canary_release
+    PifFetcher.PifChannel.GITHUB -> R.string.pif_channel_github
 }
 
 private fun channelSummary(channel: PifFetcher.PifChannel) = when (channel) {
     PifFetcher.PifChannel.LATEST_RELEASE -> R.string.pif_channel_latest_release_summary
     PifFetcher.PifChannel.QPR -> R.string.pif_channel_qpr_release_summary
     PifFetcher.PifChannel.CANARY -> R.string.pif_channel_canary_release_summary
+    PifFetcher.PifChannel.GITHUB -> R.string.pif_channel_github_summary
 }
 
 @Composable
